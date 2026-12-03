@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(55);
+select plan(65);
 
 -- Fixed fixtures are rolled back at the end of this test file.
 -- Creating users as Supabase's Auth role verifies the auth.users trigger path.
@@ -167,6 +167,33 @@ select throws_ok(
   'task titles longer than 300 characters are rejected'
 );
 select throws_ok(
+  $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, E'\t\t')$$,
+  '23514',
+  null,
+  'tab-only task titles are rejected'
+);
+select throws_ok(
+  $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, E'\n\r\n')$$,
+  '23514',
+  null,
+  'newline-only task titles are rejected'
+);
+select results_eq(
+  $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, '  TASKORA  ') returning title$$,
+  array['TASKORA']::text[],
+  'leading and trailing spaces are trimmed on insert'
+);
+select results_eq(
+  $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, E'\t Yeni\t  görev \r\n') returning title$$,
+  array[E'Yeni\t  görev']::text[],
+  'outer whitespace is trimmed while internal whitespace is preserved'
+);
+select results_eq(
+  $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, E' \t' || repeat('x', 300) || E'\r\n ') returning char_length(title)$$,
+  array[300]::integer[],
+  'a normalized 300-character title is accepted on insert'
+);
+select throws_ok(
   $$insert into public.tasks (list_id, title, priority) values (current_setting('taskora.test.list_a')::uuid, 'Valid title', 'invalid')$$,
   '23514',
   null,
@@ -185,6 +212,33 @@ select results_eq(
 select ok(
   (select updated_at > timestamptz '2000-01-01 UTC' from public.tasks where id = current_setting('taskora.test.task_a_editable')::uuid),
   'task update trigger refreshes updated_at'
+);
+select results_eq(
+  $$update public.tasks set title = E' \tGüncellendi\r\n ' where id = current_setting('taskora.test.task_a_editable')::uuid returning title$$,
+  array['Güncellendi']::text[],
+  'leading and trailing whitespace is trimmed on update'
+);
+select throws_ok(
+  $$update public.tasks set title = E' \t\n\r ' where id = current_setting('taskora.test.task_a_editable')::uuid$$,
+  '23514',
+  null,
+  'whitespace-only title is rejected on update'
+);
+select is(
+  (select title from public.tasks where id = current_setting('taskora.test.task_a_editable')::uuid),
+  'Güncellendi',
+  'rejected whitespace update preserves the previous title'
+);
+select results_eq(
+  $$update public.tasks set title = E' \t' || repeat('x', 300) || E'\r\n ' where id = current_setting('taskora.test.task_a_editable')::uuid returning char_length(title)$$,
+  array[300]::integer[],
+  'a normalized 300-character title is accepted on update'
+);
+select throws_ok(
+  $$update public.tasks set title = repeat('x', 301) where id = current_setting('taskora.test.task_a_editable')::uuid$$,
+  '23514',
+  null,
+  'a 301-character title is rejected on update'
 );
 select throws_ok(
   $$update public.tasks set updated_at = timestamptz '1999-01-01 UTC' where id = current_setting('taskora.test.task_a_editable')::uuid$$,
