@@ -15,12 +15,29 @@ type Task = {
   completed: boolean;
   priority: Priority;
   createdAt: string;
+  updatedAt: string;
 };
 
-type TaskRecord = Omit<Task, "createdAt"> & { list_id: string; created_at: string };
+type TaskRecord = Omit<Task, "createdAt" | "updatedAt"> & {
+  list_id: string;
+  created_at: string;
+  updated_at: string;
+};
 type TaskChanges = Partial<Pick<Task, "title" | "completed" | "priority">>;
 
-const taskColumns = "id,list_id,title,completed,priority,created_at";
+const taskColumns = "id,list_id,title,completed,priority,created_at,updated_at";
+const taskDateFormatter = new Intl.DateTimeFormat("tr-TR", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Istanbul",
+});
+const taskTimeFormatter = new Intl.DateTimeFormat("tr-TR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Europe/Istanbul",
+});
 const priorityOrder: Record<Priority, number> = {
   urgent: 0,
   high: 1,
@@ -35,6 +52,7 @@ function toTask(record: TaskRecord): Task {
     completed: record.completed,
     priority: record.priority,
     createdAt: record.created_at,
+    updatedAt: record.updated_at,
   };
 }
 
@@ -53,6 +71,7 @@ function normalizeSearchText(value: string): string {
 }
 
 type Filter = "all" | "active" | "completed";
+type PriorityFilter = "all" | Priority;
 
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "Tümü" },
@@ -65,6 +84,13 @@ const priorities: { id: Priority; label: string }[] = [
   { id: "medium", label: "Orta" },
   { id: "high", label: "Yüksek" },
   { id: "urgent", label: "Acil" },
+];
+const priorityFilters: { id: PriorityFilter; label: string }[] = [
+  { id: "all", label: "Tümü" },
+  { id: "urgent", label: "Acil" },
+  { id: "high", label: "Yüksek" },
+  { id: "medium", label: "Orta" },
+  { id: "low", label: "Düşük" },
 ];
 
 const priorityStyles: Record<Priority, string> = {
@@ -86,6 +112,7 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
   const [newTask, setNewTask] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("medium");
   const [filter, setFilter] = useState<Filter>("all");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -216,11 +243,12 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
         : filter === "completed"
           ? task.completed
           : true;
+      const matchesPriority = priorityFilter === "all" || task.priority === priorityFilter;
       const matchesSearch = !normalizedQuery || normalizeSearchText(task.title).includes(normalizedQuery);
 
-      return matchesStatus && matchesSearch;
+      return matchesStatus && matchesPriority && matchesSearch;
     });
-  }, [filter, searchQuery, tasks]);
+  }, [filter, priorityFilter, searchQuery, tasks]);
   const hasSearchQuery = searchQuery.trim().length > 0;
 
   const completedCount = tasks.filter((task) => task.completed).length;
@@ -503,36 +531,48 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
 
             <h2 className="mb-2 text-sm font-semibold text-main">Görevlerin</h2>
 
-            <div className="mb-3 flex justify-end">
-              <div className="theme-transition flex w-full items-center gap-1 overflow-x-auto rounded-control bg-secondary-surface p-1 sm:w-auto" role="group" aria-label="Görev filtresi">
-                {filters.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFilter(item.id)}
-                    aria-pressed={filter === item.id}
-                    className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] sm:flex-none ${filter === item.id ? "bg-surface text-interactive shadow-sm" : "text-secondary hover:bg-surface/60 hover:text-main"}`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+            <div className="mb-4 flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center">
+              <label htmlFor="task-search" className="sr-only">Görevlerde ara</label>
+              <div className="theme-transition flex min-h-12 w-full min-w-0 items-center gap-3 rounded-control border border-border bg-surface px-4 shadow-soft focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 lg:flex-1">
+                <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0 text-secondary" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
+                  <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+                <input
+                  id="task-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Görevlerde ara..."
+                  className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-main outline-none placeholder:text-secondary"
+                />
               </div>
-            </div>
 
-            <label htmlFor="task-search" className="sr-only">Görevlerde ara</label>
-            <div className="theme-transition mb-4 flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 shadow-soft focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
-              <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0 text-secondary" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
-                <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-              <input
-                id="task-search"
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Görevlerde ara..."
-                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-main outline-none placeholder:text-secondary"
-              />
+              <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row lg:w-auto lg:shrink-0">
+                <div className="theme-transition flex w-full min-w-0 items-center gap-1 overflow-x-auto rounded-control bg-secondary-surface p-1 sm:w-auto sm:flex-1 lg:flex-none" role="group" aria-label="Görev filtresi">
+                  {filters.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setFilter(item.id)}
+                      aria-pressed={filter === item.id}
+                      className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] sm:flex-none ${filter === item.id ? "bg-surface text-interactive shadow-sm" : "text-secondary hover:bg-surface/60 hover:text-main"}`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label htmlFor="priority-filter" className="sr-only">Öncelik filtresi</label>
+                <select
+                  id="priority-filter"
+                  value={priorityFilter}
+                  onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}
+                  className="min-h-11 w-full min-w-0 rounded-control border border-border bg-surface px-3 text-xs font-medium text-main outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 sm:w-[150px] lg:w-[138px]"
+                >
+                  {priorityFilters.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </div>
             </div>
 
             <section aria-label="Görev listesi" className="taskora-card theme-transition overflow-hidden rounded-card border border-border bg-surface shadow-soft">
@@ -599,13 +639,31 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
                         </form>
                       ) : (
                         <>
-                          <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                            <span className={`min-w-0 break-words text-sm ${task.completed ? "text-secondary line-through" : "text-main"}`}>
-                              {task.title}
-                            </span>
-                            <span className={`w-fit shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${priorityStyles[task.priority]}`}>
-                              {priorities.find((priority) => priority.id === task.priority)?.label}
-                            </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                              <span className={`min-w-0 break-words text-sm ${task.completed ? "text-secondary line-through" : "text-main"}`}>
+                                {task.title}
+                              </span>
+                              <span className={`w-fit shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${priorityStyles[task.priority]}`}>
+                                {priorities.find((priority) => priority.id === task.priority)?.label}
+                              </span>
+                            </div>
+                            <time dateTime={task.updatedAt} className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] leading-4 text-secondary sm:text-xs">
+                              <span className="inline-flex items-center gap-1">
+                                <svg viewBox="0 0 16 16" fill="none" className="size-3 shrink-0" aria-hidden="true">
+                                  <rect x="2.25" y="3.5" width="11.5" height="10.25" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+                                  <path d="M5 2.25v2.5M11 2.25v2.5M2.5 6.5h11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                                </svg>
+                                {taskDateFormatter.format(new Date(task.updatedAt))}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <svg viewBox="0 0 16 16" fill="none" className="size-3 shrink-0" aria-hidden="true">
+                                  <circle cx="8" cy="8" r="5.75" stroke="currentColor" strokeWidth="1.2" />
+                                  <path d="M8 4.75V8l2.25 1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                                {taskTimeFormatter.format(new Date(task.updatedAt))}
+                              </span>
+                            </time>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             <button
