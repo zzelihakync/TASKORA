@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { useTheme } from "@/app/theme-provider";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage, logAuthFailure } from "@/lib/supabase/auth-errors";
 
@@ -25,7 +23,6 @@ export function ProfileSettings({
   initialFirstName: string;
   initialLastName: string;
 }) {
-  const { toggleTheme } = useTheme();
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const [profileStatus, setProfileStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -129,19 +126,7 @@ export function ProfileSettings({
   }
 
   return (
-    <main className="app-page min-h-screen bg-background px-4 py-6 text-main sm:px-6 sm:py-9">
-      <div className="app-shell mx-auto w-full max-w-3xl">
-        <header className="mb-8 flex items-center justify-between">
-          <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-sm font-medium text-secondary transition hover:bg-secondary-surface hover:text-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-            <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            Dashboard’a dön
-          </Link>
-          <button type="button" onClick={toggleTheme} aria-label="Temayı değiştir" title="Açık ve koyu tema arasında geçiş yap" className="theme-transition grid size-11 place-items-center rounded-control border border-border bg-surface text-secondary shadow-soft hover:text-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-            <svg viewBox="0 0 24 24" fill="none" className="theme-icon-sun size-[18px]" aria-hidden="true"><circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.7" /><path d="M12 2.75v2m0 14.5v2m9.25-9.25h-2m-14.5 0h-2m15.786-6.536-1.414 1.414M6.878 17.122l-1.414 1.414m13.072 0-1.414-1.414M6.878 6.878 5.464 5.464" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
-            <svg viewBox="0 0 24 24" fill="none" className="theme-icon-moon hidden size-[18px]" aria-hidden="true"><path d="M19.5 15.2A8 8 0 0 1 8.8 4.5 8.5 8.5 0 1 0 19.5 15.2Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-        </header>
-
+    <div className="w-full">
         <div className="mb-7">
           <p className="mb-2 text-eyebrow font-bold tracking-[0.18em] text-interactive">HESAP AYARLARI</p>
           <h1 className="text-3xl font-semibold tracking-[-0.04em] text-main">Profilin</h1>
@@ -202,7 +187,6 @@ export function ProfileSettings({
             </div>
           </form>
         </section>
-      </div>
-    </main>
+    </div>
   );
 }

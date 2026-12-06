@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { useTheme } from "./theme-provider";
-import { LogoutButton } from "./logout-button";
 import { createClient } from "@/lib/supabase/client";
 import { logAuthFailure } from "@/lib/supabase/auth-errors";
+import { DashboardFrame } from "./dashboard-frame";
 
 type Priority = "low" | "medium" | "high" | "urgent";
 
@@ -100,7 +98,13 @@ const priorityStyles: Record<Priority, string> = {
   urgent: "border-priority-urgent/25 bg-priority-urgent/10 text-priority-urgent",
 };
 
-export default function Home({ initialFirstName }: { initialFirstName: string }) {
+export default function Home({
+  initialFirstName,
+  initialLastName,
+}: {
+  initialFirstName: string;
+  initialLastName: string;
+}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [listId, setListId] = useState<string | null>(null);
   const [tasksLoading, setTasksLoading] = useState(true);
@@ -118,8 +122,8 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
   const [editTitle, setEditTitle] = useState("");
   const [editPriority, setEditPriority] = useState<Priority>("medium");
   const [firstName, setFirstName] = useState(initialFirstName);
+  const [lastName, setLastName] = useState(initialLastName);
   const sessionVersion = useRef(0);
-  const { toggleTheme } = useTheme();
 
   useEffect(() => {
     const supabase = createClient();
@@ -203,9 +207,12 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
         setEditTitle("");
         setEditPriority("medium");
         setFirstName("");
+        setLastName("");
       } else {
         const name = session.user.user_metadata?.first_name;
         setFirstName(typeof name === "string" ? name.trim() : "");
+        const surname = session.user.user_metadata?.last_name;
+        setLastName(typeof surname === "string" ? surname.trim() : "");
 
         if (currentUserId !== session.user.id) {
           sessionVersion.current += 1;
@@ -383,90 +390,12 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
   }
 
   return (
-    <main className="app-page min-h-screen bg-background text-main">
-      <div className="app-shell mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="theme-transition hidden w-[250px] shrink-0 flex-col border-r border-border bg-surface px-6 py-8 md:flex">
-          <a href="#main-content" className="flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
-            <span className="grid size-10 place-items-center rounded-[14px] bg-primary text-white shadow-sm shadow-primary/20">
-              <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
-                <path d="M6.5 6.5h5M6.5 11.5h3M6.5 16.5h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="m12.2 15.2 2.1 2.1 4.2-4.7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="text-[16px] font-bold tracking-[0.09em]">TASKORA</span>
-          </a>
-
-          <nav aria-label="Ana gezinme" className="mt-12">
-            <p className="mb-3 px-3 text-[10px] font-bold tracking-[0.16em] text-secondary">ÇALIŞMA ALANIM</p>
-            <button type="button" onClick={() => setFilter("all")} aria-current="page" className="theme-transition flex w-full items-center gap-3 rounded-control bg-secondary-surface px-3 py-3 text-left text-sm font-semibold text-interactive hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-              <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden="true">
-                <path d="M7 4.75h10A2.25 2.25 0 0 1 19.25 7v13H4.75V7A2.25 2.25 0 0 1 7 4.75Z" stroke="currentColor" strokeWidth="1.7" />
-                <path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-              <span className="flex-1">Kişisel listem</span>
-              <span className="text-xs tabular-nums text-interactive">{tasks.length}</span>
-            </button>
-          </nav>
-
-          <div className="taskora-card mt-auto rounded-card border border-border bg-secondary-surface p-4">
-            <div className="mb-3 grid size-8 place-items-center rounded-full bg-surface text-interactive shadow-sm">
-              <svg viewBox="0 0 24 24" fill="none" className="size-4" aria-hidden="true">
-                <path d="M12 3.75v2.5m0 11.5v2.5m8.25-8.25h-2.5m-11.5 0h-2.5m14.084-5.834-1.768 1.768M7.934 16.066l-1.768 1.768m11.668 0-1.768-1.768M7.934 7.934 6.166 6.166" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                <circle cx="12" cy="12" r="3.25" stroke="currentColor" strokeWidth="1.7" />
-              </svg>
-            </div>
-            <p className="text-sm font-semibold">Küçük adımlar yeter.</p>
-            <p className="mt-1 text-xs leading-5 text-secondary">Aklındaki işleri yaz, sırayla ilerle.</p>
-          </div>
-        </aside>
-
-        <section id="main-content" className="theme-transition min-w-0 flex-1 px-page pb-10 pt-6 sm:pt-9">
-          <header className="mx-auto flex w-full max-w-[860px] items-center justify-between">
-            <a href="#main-content" className="flex items-center gap-2.5 md:hidden">
-              <span className="grid size-9 place-items-center rounded-xl bg-primary text-white">
-                <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden="true">
-                  <path d="M6.5 6.5h5M6.5 11.5h3M6.5 16.5h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  <path d="m12.2 15.2 2.1 2.1 4.2-4.7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-              <span className="text-sm font-bold tracking-[0.08em]">TASKORA</span>
-            </a>
-            <div className="flex items-center gap-2">
-              <div className="theme-transition glass-surface flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium text-secondary shadow-soft">
-                <span className="size-2 rounded-full bg-primary" />
-                <span className="hidden sm:inline">Kişisel alan</span>
-                <span className="sm:hidden">Kişisel</span>
-              </div>
-              <button type="button" onClick={toggleTheme} aria-label="Temayı değiştir" title="Açık ve koyu tema arasında geçiş yap" className="theme-transition grid size-11 place-items-center rounded-control border border-border bg-surface text-secondary shadow-soft hover:text-interactive active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                <svg viewBox="0 0 24 24" fill="none" className="theme-icon-sun size-[18px]" aria-hidden="true">
-                  <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.7" />
-                  <path d="M12 2.75v2m0 14.5v2m9.25-9.25h-2m-14.5 0h-2m15.786-6.536-1.414 1.414M6.878 17.122l-1.414 1.414m13.072 0-1.414-1.414M6.878 6.878 5.464 5.464" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                </svg>
-                <svg viewBox="0 0 24 24" fill="none" className="theme-icon-moon hidden size-[18px]" aria-hidden="true">
-                  <path d="M19.5 15.2A8 8 0 0 1 8.8 4.5 8.5 8.5 0 1 0 19.5 15.2Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-              <Link href="/profile" aria-label="Profil ve hesap ayarları" title="Profil ve hesap ayarları" className="theme-transition grid size-11 place-items-center rounded-control border border-border bg-surface text-secondary shadow-soft hover:text-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                <svg viewBox="0 0 24 24" fill="none" className="size-[19px]" aria-hidden="true">
-                  <circle cx="12" cy="8" r="3.25" stroke="currentColor" strokeWidth="1.7" />
-                  <path d="M5.5 19.25c.65-3.1 3.05-4.75 6.5-4.75s5.85 1.65 6.5 4.75" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                </svg>
-              </Link>
-              <LogoutButton />
-            </div>
-          </header>
-
-          <nav aria-label="Mobil gezinme" className="mx-auto mt-4 w-full max-w-[860px] md:hidden">
-            <button type="button" onClick={() => setFilter("all")} aria-current="page" className="theme-transition glass-surface flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 text-sm font-semibold text-interactive shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-              <svg viewBox="0 0 24 24" fill="none" className="size-[18px]" aria-hidden="true">
-                <path d="M7 4.75h10A2.25 2.25 0 0 1 19.25 7v13H4.75V7A2.25 2.25 0 0 1 7 4.75Z" stroke="currentColor" strokeWidth="1.7" />
-                <path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-              <span className="flex-1 text-left">Kişisel listem</span>
-              <span className="tabular-nums">{tasks.length}</span>
-            </button>
-          </nav>
-
+    <DashboardFrame
+      firstName={firstName}
+      lastName={lastName}
+      taskCount={tasks.length}
+      onSelectPersonalList={() => setFilter("all")}
+    >
           <div className="app-content-enter dashboard-stagger mx-auto mt-10 w-full max-w-[740px] sm:mt-[76px]">
             <div className="mb-8">
               <p className="mb-3 text-eyebrow font-bold tracking-[0.18em] text-interactive">BUGÜN</p>
@@ -699,8 +628,6 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
 
             <p className="mt-5 text-center text-[11px] text-secondary">Bir seferde tek işe odaklanmak yeter.</p>
           </div>
-        </section>
-      </div>
-    </main>
+    </DashboardFrame>
   );
 }

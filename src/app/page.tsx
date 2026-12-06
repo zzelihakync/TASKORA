@@ -9,7 +9,9 @@ export default async function HomePage() {
   if (error || !user) redirect("/login");
 
   const firstName = user.user_metadata?.first_name;
+  const lastName = user.user_metadata?.last_name;
   const initialFirstName = typeof firstName === "string" ? firstName.trim() : "";
+  const initialLastName = typeof lastName === "string" ? lastName.trim() : "";
 
-  return <Dashboard initialFirstName={initialFirstName} />;
+  return <Dashboard initialFirstName={initialFirstName} initialLastName={initialLastName} />;
 }
