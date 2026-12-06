@@ -503,22 +503,6 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
 
             <h2 className="mb-2 text-sm font-semibold text-main">Görevlerin</h2>
 
-            <label htmlFor="task-search" className="sr-only">Görevlerde ara</label>
-            <div className="theme-transition mb-4 flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 shadow-soft focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
-              <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0 text-secondary" aria-hidden="true">
-                <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
-                <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-              <input
-                id="task-search"
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Görevlerde ara..."
-                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-main outline-none placeholder:text-secondary"
-              />
-            </div>
-
             <div className="mb-3 flex justify-end">
               <div className="theme-transition flex w-full items-center gap-1 overflow-x-auto rounded-control bg-secondary-surface p-1 sm:w-auto" role="group" aria-label="Görev filtresi">
                 {filters.map((item) => (
@@ -533,6 +517,22 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
                   </button>
                 ))}
               </div>
+            </div>
+
+            <label htmlFor="task-search" className="sr-only">Görevlerde ara</label>
+            <div className="theme-transition mb-4 flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 shadow-soft focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
+              <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0 text-secondary" aria-hidden="true">
+                <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
+                <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+              <input
+                id="task-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Görevlerde ara..."
+                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-main outline-none placeholder:text-secondary"
+              />
             </div>
 
             <section aria-label="Görev listesi" className="taskora-card theme-transition overflow-hidden rounded-card border border-border bg-surface shadow-soft">
