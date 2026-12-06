@@ -14,12 +14,19 @@ type Task = {
   title: string;
   completed: boolean;
   priority: Priority;
+  createdAt: string;
 };
 
-type TaskRecord = Task & { list_id: string };
+type TaskRecord = Omit<Task, "createdAt"> & { list_id: string; created_at: string };
 type TaskChanges = Partial<Pick<Task, "title" | "completed" | "priority">>;
 
-const taskColumns = "id,list_id,title,completed,priority";
+const taskColumns = "id,list_id,title,completed,priority,created_at";
+const priorityOrder: Record<Priority, number> = {
+  urgent: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
 
 function toTask(record: TaskRecord): Task {
   return {
@@ -27,7 +34,22 @@ function toTask(record: TaskRecord): Task {
     title: record.title,
     completed: record.completed,
     priority: record.priority,
+    createdAt: record.created_at,
   };
+}
+
+function sortTasks(taskList: Task[]): Task[] {
+  return [...taskList].sort((first, second) => {
+    const priorityDifference = priorityOrder[first.priority] - priorityOrder[second.priority];
+    if (priorityDifference !== 0) return priorityDifference;
+
+    const createdAtDifference = Date.parse(second.createdAt) - Date.parse(first.createdAt);
+    return createdAtDifference || second.id.localeCompare(first.id);
+  });
+}
+
+function normalizeSearchText(value: string): string {
+  return value.normalize("NFC").toLocaleLowerCase("tr-TR");
 }
 
 type Filter = "all" | "active" | "completed";
@@ -64,6 +86,7 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
   const [newTask, setNewTask] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("medium");
   const [filter, setFilter] = useState<Filter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editPriority, setEditPriority] = useState<Priority>("medium");
@@ -115,12 +138,13 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
           .select(taskColumns)
           .eq("list_id", personalList.id)
           .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
           .returns<TaskRecord[]>();
         if (!active || version !== requestVersion) return;
         if (tasksError) throw tasksError;
 
         setListId(personalList.id);
-        setTasks((records ?? []).map(toTask));
+        setTasks(sortTasks((records ?? []).map(toTask)));
       } catch (error) {
         if (!active || version !== requestVersion) return;
         logAuthFailure("Görevleri yükleme", error);
@@ -183,15 +207,21 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
     };
   }, [loadAttempt]);
 
-  const visibleTasks = useMemo(
-    () =>
-      tasks.filter((task) => {
-        if (filter === "active") return !task.completed;
-        if (filter === "completed") return task.completed;
-        return true;
-      }),
-    [filter, tasks],
-  );
+  const visibleTasks = useMemo(() => {
+    const normalizedQuery = normalizeSearchText(searchQuery.trim());
+
+    return tasks.filter((task) => {
+      const matchesStatus = filter === "active"
+        ? !task.completed
+        : filter === "completed"
+          ? task.completed
+          : true;
+      const matchesSearch = !normalizedQuery || normalizeSearchText(task.title).includes(normalizedQuery);
+
+      return matchesStatus && matchesSearch;
+    });
+  }, [filter, searchQuery, tasks]);
+  const hasSearchQuery = searchQuery.trim().length > 0;
 
   const completedCount = tasks.filter((task) => task.completed).length;
   const progress = tasks.length ? (completedCount / tasks.length) * 100 : 0;
@@ -229,7 +259,7 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
       if (!data) throw new Error("Görev kaydı yanıtı boş döndü.");
       if (operationVersion !== sessionVersion.current) return;
 
-      setTasks((current) => [toTask(data as unknown as TaskRecord), ...current]);
+      setTasks((current) => sortTasks([...current, toTask(data as unknown as TaskRecord)]));
       setNewTask("");
       setNewPriority("medium");
       setFilter("all");
@@ -264,7 +294,7 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
       if (operationVersion !== sessionVersion.current) return false;
 
       const updatedTask = toTask(data as unknown as TaskRecord);
-      setTasks((current) => current.map((task) => task.id === taskId ? updatedTask : task));
+      setTasks((current) => sortTasks(current.map((task) => task.id === taskId ? updatedTask : task)));
       return true;
     } catch (error) {
       logAuthFailure("Görev güncelleme", error);
@@ -471,8 +501,25 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
               </div>
             </form>
 
-            <div className="mb-3 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-              <h2 className="text-sm font-semibold text-main">Görevlerin</h2>
+            <h2 className="mb-2 text-sm font-semibold text-main">Görevlerin</h2>
+
+            <label htmlFor="task-search" className="sr-only">Görevlerde ara</label>
+            <div className="theme-transition mb-4 flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 shadow-soft focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
+              <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0 text-secondary" aria-hidden="true">
+                <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
+                <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+              <input
+                id="task-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Görevlerde ara..."
+                className="min-h-12 min-w-0 flex-1 bg-transparent text-sm text-main outline-none placeholder:text-secondary"
+              />
+            </div>
+
+            <div className="mb-3 flex justify-end">
               <div className="theme-transition flex w-full items-center gap-1 overflow-x-auto rounded-control bg-secondary-surface p-1 sm:w-auto" role="group" aria-label="Görev filtresi">
                 {filters.map((item) => (
                   <button
@@ -508,10 +555,10 @@ export default function Home({ initialFirstName }: { initialFirstName: string })
                     </svg>
                   </span>
                   <p className="text-sm font-semibold text-main">
-                    {tasks.length === 0 ? "Listen şimdilik boş" : "Bu filtrede görev yok"}
+                    {hasSearchQuery ? "Görev bulunamadı." : tasks.length === 0 ? "Listen şimdilik boş" : "Bu filtrede görev yok"}
                   </p>
                   <p className="mt-1 max-w-[270px] text-xs leading-5 text-secondary">
-                    {tasks.length === 0 ? "Yukarıya ilk görevini eklediğinde burada görünecek." : "Başka bir filtre seçebilir veya yeni görev ekleyebilirsin."}
+                    {hasSearchQuery ? "Farklı bir arama deneyebilir veya aramayı temizleyebilirsin." : tasks.length === 0 ? "Yukarıya ilk görevini eklediğinde burada görünecek." : "Başka bir filtre seçebilir veya yeni görev ekleyebilirsin."}
                   </p>
                 </div>
               ) : (

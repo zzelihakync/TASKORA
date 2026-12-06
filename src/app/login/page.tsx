@@ -31,14 +31,19 @@ function LoginForm() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (authError) {
         logAuthFailure("Giriş", authError);
         setError(getAuthErrorMessage(authError));
         return;
       }
+      if (!data.session) {
+        setError("Giriş tamamlandı ancak oturum oluşturulamadı. Biraz sonra tekrar dene.");
+        return;
+      }
+
       router.replace("/");
-      router.refresh();
+      if (process.env.NODE_ENV !== "development") router.refresh();
     } catch (caught) {
       logAuthFailure("Giriş", caught);
       setError("Giriş şu anda gerçekleştirilemiyor. Lütfen biraz sonra tekrar dene. Sorun devam ederse bizimle iletişime geç.");
