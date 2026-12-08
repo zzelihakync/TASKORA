@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(65);
+select plan(76);
 
 -- Fixed fixtures are rolled back at the end of this test file.
 -- Creating users as Supabase's Auth role verifies the auth.users trigger path.
@@ -136,6 +136,18 @@ select is(has_column_privilege('authenticated', 'public.tasks', 'updated_at', 'U
 select is(has_column_privilege('authenticated', 'public.tasks', 'title', 'UPDATE'), true, 'authenticated users can edit task titles');
 select is(has_column_privilege('authenticated', 'public.tasks', 'completed', 'UPDATE'), true, 'authenticated users can complete tasks');
 select is(has_column_privilege('authenticated', 'public.tasks', 'priority', 'UPDATE'), true, 'authenticated users can edit task priority');
+select ok(
+  exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.tasks'::regclass
+      and attname = 'description'
+      and not attisdropped
+      and not attnotnull
+  ),
+  'task description exists and allows NULL'
+);
+select is(has_column_privilege('authenticated', 'public.tasks', 'description', 'INSERT'), true, 'authenticated users can set a task description');
+select is(has_column_privilege('authenticated', 'public.tasks', 'description', 'UPDATE'), true, 'authenticated users can edit a task description');
 
 -- User A: own data is visible and own CRUD works.
 set local role authenticated;
@@ -148,6 +160,22 @@ select is(
   'user A cannot read user B task list'
 );
 select is((select count(*) from public.tasks), 3::bigint, 'user A sees only their own three tasks');
+select results_eq(
+  $$insert into public.tasks (list_id, title, description) values (current_setting('taskora.test.list_a')::uuid, 'No description', null) returning description is null$$,
+  array[true]::boolean[],
+  'a task can be created without a description'
+);
+select results_eq(
+  $$insert into public.tasks (list_id, title, description) values (current_setting('taskora.test.list_a')::uuid, 'Long description', repeat('x', 1000)) returning char_length(description)$$,
+  array[1000]::integer[],
+  'a 1000-character description is accepted on insert'
+);
+select throws_ok(
+  $$insert into public.tasks (list_id, title, description) values (current_setting('taskora.test.list_a')::uuid, 'Too long', repeat('x', 1001))$$,
+  '23514',
+  null,
+  'a 1001-character description is rejected on insert'
+);
 select throws_ok(
   $$insert into public.tasks (list_id, title) values (current_setting('taskora.test.list_a')::uuid, '')$$,
   '23514',
@@ -208,6 +236,27 @@ select results_eq(
   $$update public.tasks set title = 'A updated' where id = current_setting('taskora.test.task_a_editable')::uuid returning title$$,
   array['A updated']::text[],
   'user A can update their own task'
+);
+select results_eq(
+  $$update public.tasks set description = repeat('x', 1000) where id = current_setting('taskora.test.task_a_editable')::uuid returning char_length(description)$$,
+  array[1000]::integer[],
+  'a 1000-character description is accepted on update'
+);
+select throws_ok(
+  $$update public.tasks set description = repeat('x', 1001) where id = current_setting('taskora.test.task_a_editable')::uuid$$,
+  '23514',
+  null,
+  'a 1001-character description is rejected on update'
+);
+select is(
+  (select char_length(description) from public.tasks where id = current_setting('taskora.test.task_a_editable')::uuid),
+  1000,
+  'rejected description update preserves the previous value'
+);
+select results_eq(
+  $$update public.tasks set description = null where id = current_setting('taskora.test.task_a_editable')::uuid returning description is null$$,
+  array[true]::boolean[],
+  'a task description can be cleared to NULL'
 );
 select ok(
   (select updated_at > timestamptz '2000-01-01 UTC' from public.tasks where id = current_setting('taskora.test.task_a_editable')::uuid),
@@ -272,6 +321,10 @@ select is((select count(*) from public.tasks), 1::bigint, 'user B cannot read us
 select is_empty(
   $$update public.tasks set title = 'unauthorized edit' where id = current_setting('taskora.test.task_a_protected')::uuid returning id$$,
   'user B cannot update user A task'
+);
+select is_empty(
+  $$update public.tasks set description = 'unauthorized description' where id = current_setting('taskora.test.task_a_protected')::uuid returning id$$,
+  'user B cannot change user A task description'
 );
 select is_empty(
   $$delete from public.tasks where id = current_setting('taskora.test.task_a_protected')::uuid returning id$$,

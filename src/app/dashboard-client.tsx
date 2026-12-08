@@ -10,6 +10,7 @@ type Priority = "low" | "medium" | "high" | "urgent";
 type Task = {
   id: string;
   title: string;
+  description: string | null;
   completed: boolean;
   priority: Priority;
   createdAt: string;
@@ -21,9 +22,9 @@ type TaskRecord = Omit<Task, "createdAt" | "updatedAt"> & {
   created_at: string;
   updated_at: string;
 };
-type TaskChanges = Partial<Pick<Task, "title" | "completed" | "priority">>;
+type TaskChanges = Partial<Pick<Task, "title" | "description" | "completed" | "priority">>;
 
-const taskColumns = "id,list_id,title,completed,priority,created_at,updated_at";
+const taskColumns = "id,list_id,title,description,completed,priority,created_at,updated_at";
 const taskDateFormatter = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
   month: "long",
@@ -47,6 +48,7 @@ function toTask(record: TaskRecord): Task {
   return {
     id: record.id,
     title: record.title,
+    description: record.description,
     completed: record.completed,
     priority: record.priority,
     createdAt: record.created_at,
@@ -66,6 +68,10 @@ function sortTasks(taskList: Task[]): Task[] {
 
 function normalizeSearchText(value: string): string {
   return value.normalize("NFC").toLocaleLowerCase("tr-TR");
+}
+
+function descriptionLength(value: string): number {
+  return Array.from(value).length;
 }
 
 type Filter = "all" | "active" | "completed";
@@ -114,12 +120,14 @@ export default function Home({
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(() => new Set());
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [newTask, setNewTask] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("medium");
   const [filter, setFilter] = useState<Filter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [editPriority, setEditPriority] = useState<Priority>("medium");
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
@@ -202,9 +210,11 @@ export default function Home({
         setAddingTask(false);
         setBusyTaskIds(new Set());
         setNewTask("");
+        setNewDescription("");
         setNewPriority("medium");
         setEditingId(null);
         setEditTitle("");
+        setEditDescription("");
         setEditPriority("medium");
         setFirstName("");
         setLastName("");
@@ -275,6 +285,10 @@ export default function Home({
     event.preventDefault();
     const title = newTask.trim();
     if (!title) return;
+    if (descriptionLength(newDescription) > 1000) {
+      setTaskActionError("Açıklama en fazla 1000 karakter olabilir.");
+      return;
+    }
     if (!listId) {
       setTaskActionError("Kişisel listen hazır değil. Görev eklemeden önce görevlerini yeniden yükle.");
       return;
@@ -287,7 +301,7 @@ export default function Home({
       const supabase = createClient();
       const { data, error } = await supabase
         .from("tasks")
-        .insert({ list_id: listId, title, completed: false, priority: newPriority })
+        .insert({ list_id: listId, title, description: newDescription.trim() ? newDescription : null, completed: false, priority: newPriority })
         .select(taskColumns)
         .single();
       if (error) throw error;
@@ -296,6 +310,7 @@ export default function Home({
 
       setTasks((current) => sortTasks([...current, toTask(data as unknown as TaskRecord)]));
       setNewTask("");
+      setNewDescription("");
       setNewPriority("medium");
       setFilter("all");
     } catch (error) {
@@ -374,10 +389,19 @@ export default function Home({
     event.preventDefault();
     const title = editTitle.trim();
     if (!title || editingId === null) return;
-    const updated = await updateTask(editingId, { title, priority: editPriority });
+    if (descriptionLength(editDescription) > 1000) {
+      setTaskActionError("Açıklama en fazla 1000 karakter olabilir.");
+      return;
+    }
+    const updated = await updateTask(editingId, {
+      title,
+      description: editDescription.trim() ? editDescription : null,
+      priority: editPriority,
+    });
     if (!updated) return;
     setEditingId(null);
     setEditTitle("");
+    setEditDescription("");
     setEditPriority("medium");
   }
 
@@ -385,6 +409,7 @@ export default function Home({
     if (event.key === "Escape") {
       setEditingId(null);
       setEditTitle("");
+      setEditDescription("");
       setEditPriority("medium");
     }
   }
@@ -450,10 +475,25 @@ export default function Home({
                   {addingTask ? "Ekleniyor…" : "Ekle"}
                 </button>
               </div>
+              <div className="ml-[52px] mt-3 min-w-0">
+                <label htmlFor="new-description" className="mb-1.5 block text-xs font-medium text-secondary">Açıklama (İsteğe bağlı)</label>
+                <textarea
+                  id="new-description"
+                  value={newDescription}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (descriptionLength(value) <= 1000) setNewDescription(value);
+                  }}
+                  rows={3}
+                  placeholder="Görev hakkında birkaç ayrıntı ekle..."
+                  className="min-h-20 w-full resize-y rounded-control border border-border bg-secondary-surface px-3 py-2.5 text-sm leading-5 text-main outline-none transition placeholder:text-secondary focus:border-primary focus:ring-2 focus:ring-primary/15"
+                />
+                <p aria-live="polite" className="mt-1 text-right text-[10px] tabular-nums text-secondary">{descriptionLength(newDescription)}/1000</p>
+              </div>
               <div className="mt-2 flex items-center justify-between border-t border-border/70 pl-[52px] pt-2">
                 <label htmlFor="new-priority" className="text-xs font-medium text-secondary">Öncelik</label>
-                <select id="new-priority" value={newPriority} onChange={(event) => setNewPriority(event.target.value as Priority)} className="min-h-11 rounded-control border border-border bg-secondary-surface px-3 text-xs font-medium text-main outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  {priorities.map((priority) => <option key={priority.id} value={priority.id}>{priority.label}</option>)}
+                <select id="new-priority" value={newPriority} onChange={(event) => setNewPriority(event.target.value as Priority)} className="min-h-12 w-[140px] rounded-control border border-border bg-secondary-surface px-4 text-sm font-medium text-main outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 sm:min-h-11 sm:w-auto sm:px-3 sm:text-xs">
+                  {priorities.map((priority) => <option key={priority.id} value={priority.id} className="py-2 text-sm sm:py-0 sm:text-xs">{priority.label}</option>)}
                 </select>
               </div>
             </form>
@@ -549,22 +589,39 @@ export default function Home({
                       </button>
 
                       {editingId === task.id ? (
-                        <form onSubmit={saveEdit} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                          <label htmlFor={`edit-${task.id}`} className="sr-only">Düzenlenen görev</label>
-                          <input
-                            id={`edit-${task.id}`}
-                            value={editTitle}
-                            onChange={(event) => setEditTitle(event.target.value)}
-                            onKeyDown={handleEditKey}
-                            aria-label="Görev başlığını düzenle"
-                            className="min-h-11 min-w-[140px] flex-1 rounded-control border border-primary/30 bg-surface px-3 py-2 text-sm text-main outline-none focus:ring-2 focus:ring-primary/20"
-                          />
-                          <label htmlFor={`edit-priority-${task.id}`} className="sr-only">Görev önceliği</label>
-                          <select id={`edit-priority-${task.id}`} value={editPriority} onChange={(event) => setEditPriority(event.target.value as Priority)} className="min-h-11 rounded-control border border-border bg-secondary-surface px-2 text-xs text-main outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
-                            {priorities.map((priority) => <option key={priority.id} value={priority.id}>{priority.label}</option>)}
-                          </select>
-                          <button type="submit" disabled={!editTitle.trim() || busyTaskIds.has(task.id)} className="min-h-11 rounded-control bg-primary px-3 text-xs font-semibold text-on-primary transition hover:bg-primary-dark disabled:opacity-50">{busyTaskIds.has(task.id) ? "Kaydediliyor…" : "Kaydet"}</button>
-                          <button type="button" onClick={() => { setEditingId(null); setEditTitle(""); setEditPriority("medium"); }} className="min-h-11 rounded-control px-2 text-xs font-medium text-secondary transition hover:bg-secondary-surface">İptal</button>
+                        <form onSubmit={saveEdit} className="flex min-w-0 flex-1 flex-col items-stretch gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <label htmlFor={`edit-${task.id}`} className="sr-only">Düzenlenen görev</label>
+                            <input
+                              id={`edit-${task.id}`}
+                              value={editTitle}
+                              onChange={(event) => setEditTitle(event.target.value)}
+                              onKeyDown={handleEditKey}
+                              aria-label="Görev başlığını düzenle"
+                              className="min-h-11 min-w-[140px] flex-1 rounded-control border border-primary/30 bg-surface px-3 py-2 text-sm text-main outline-none focus:ring-2 focus:ring-primary/20"
+                            />
+                            <label htmlFor={`edit-priority-${task.id}`} className="sr-only">Görev önceliği</label>
+                            <select id={`edit-priority-${task.id}`} value={editPriority} onChange={(event) => setEditPriority(event.target.value as Priority)} className="min-h-11 rounded-control border border-border bg-secondary-surface px-2 text-xs text-main outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
+                              {priorities.map((priority) => <option key={priority.id} value={priority.id}>{priority.label}</option>)}
+                            </select>
+                            <button type="submit" disabled={!editTitle.trim() || busyTaskIds.has(task.id)} className="min-h-11 rounded-control bg-primary px-3 text-xs font-semibold text-on-primary transition hover:bg-primary-dark disabled:opacity-50">{busyTaskIds.has(task.id) ? "Kaydediliyor…" : "Kaydet"}</button>
+                            <button type="button" onClick={() => { setEditingId(null); setEditTitle(""); setEditDescription(""); setEditPriority("medium"); }} className="min-h-11 rounded-control px-2 text-xs font-medium text-secondary transition hover:bg-secondary-surface">İptal</button>
+                          </div>
+                          <div className="min-w-0">
+                            <label htmlFor={`edit-description-${task.id}`} className="sr-only">Görev açıklaması</label>
+                            <textarea
+                              id={`edit-description-${task.id}`}
+                              value={editDescription}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                if (descriptionLength(value) <= 1000) setEditDescription(value);
+                              }}
+                              rows={3}
+                              aria-label="Görev açıklamasını düzenle"
+                              className="min-h-20 w-full resize-y rounded-control border border-border bg-secondary-surface px-3 py-2.5 text-sm leading-5 text-main outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                            />
+                            <p aria-live="polite" className="mt-1 text-right text-[10px] tabular-nums text-secondary">{descriptionLength(editDescription)}/1000</p>
+                          </div>
                         </form>
                       ) : (
                         <>
@@ -577,6 +634,7 @@ export default function Home({
                                 {priorities.find((priority) => priority.id === task.priority)?.label}
                               </span>
                             </div>
+                            {task.description?.trim() && <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-secondary">{task.description}</p>}
                             <time dateTime={task.updatedAt} className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] leading-4 text-secondary sm:text-xs">
                               <span className="inline-flex items-center gap-1">
                                 <svg viewBox="0 0 16 16" fill="none" className="size-3 shrink-0" aria-hidden="true">
@@ -597,7 +655,7 @@ export default function Home({
                           <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => { setEditingId(task.id); setEditTitle(task.title); setEditPriority(task.priority); }}
+                              onClick={() => { setEditingId(task.id); setEditTitle(task.title); setEditDescription(task.description ?? ""); setEditPriority(task.priority); }}
                               disabled={busyTaskIds.has(task.id)}
                               aria-label={`Düzenle: ${task.title}`}
                               className="grid size-11 place-items-center rounded-control text-secondary transition hover:bg-secondary-surface hover:text-interactive active:scale-95"
