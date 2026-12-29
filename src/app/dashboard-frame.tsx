@@ -60,13 +60,13 @@ export function DashboardFrame({
         <svg viewBox="0 0 24 24" fill="none" className="theme-icon-moon hidden size-[18px]" aria-hidden="true"><path d="M19.5 15.2A8 8 0 0 1 8.8 4.5 8.5 8.5 0 1 0 19.5 15.2Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       <div className="app-shell flex min-h-screen w-full">
-        <aside className="theme-transition hidden w-[250px] shrink-0 flex-col items-center border-r border-border bg-surface px-6 py-8 md:flex">
+        <aside className="theme-transition hidden w-[250px] shrink-0 flex-col items-center border-r border-border bg-surface px-6 pt-6 pb-8 md:sticky md:top-0 md:h-screen md:flex">
           <a href="#main-content" className="flex w-full items-center justify-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
             <BrandIcon />
             <span className="text-[16px] font-bold tracking-[0.09em]">TASKORA</span>
           </a>
 
-          <nav aria-label="Ana gezinme" className="mt-12 w-full">
+          <nav aria-label="Ana gezinme" className="mt-8 w-full">
             <p className="mb-3 px-3 text-center text-[10px] font-bold tracking-[0.16em] text-secondary">ALANLARIM</p>
             <div className="space-y-2">
               {renderAreaOption("personal")}
@@ -89,7 +89,7 @@ export function DashboardFrame({
           </div>
         </aside>
 
-        <section id="main-content" className="theme-transition min-w-0 flex-1 px-page pb-10 pt-6 sm:pt-9">
+        <section id="main-content" className="theme-transition min-w-0 flex-1 px-page pb-10 pt-4 sm:pt-6">
           <header className="mx-auto flex w-full max-w-[860px] items-center justify-between pr-14 xl:pr-0">
             <a href="#main-content" className="flex items-center gap-2.5 md:hidden">
               <BrandIcon compact />

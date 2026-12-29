@@ -19,5 +19,5 @@ export default async function HomePage({
   const initialFirstName = typeof firstName === "string" ? firstName.trim() : "";
   const initialLastName = typeof lastName === "string" ? lastName.trim() : "";
 
-  return <Dashboard key={initialArea} initialFirstName={initialFirstName} initialLastName={initialLastName} initialArea={initialArea} />;
+  return <Dashboard initialFirstName={initialFirstName} initialLastName={initialLastName} initialArea={initialArea} />;
 }

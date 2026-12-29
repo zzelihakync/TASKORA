@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logAuthFailure } from "@/lib/supabase/auth-errors";
@@ -140,6 +140,7 @@ export default function Home({
   const sessionVersion = useRef(0);
   const areaVersion = useRef(0);
   const activeListId = useRef<string | null>(null);
+  const activeArea = useRef(initialArea);
 
   function setActiveListId(nextListId: string | null) {
     activeListId.current = nextListId;
@@ -151,6 +152,44 @@ export default function Home({
       && operationAreaVersion === areaVersion.current
       && operationListId === activeListId.current;
   }
+
+  const transitionArea = useCallback((nextArea: Area, updateUrl: boolean) => {
+    if (nextArea === activeArea.current) return;
+    activeArea.current = nextArea;
+    areaVersion.current += 1;
+    setArea(nextArea);
+    setTasks([]);
+    setActiveListId(null);
+    setTasksLoading(true);
+    setTaskLoadError("");
+    setTaskActionError("");
+    setAddingTask(false);
+    setBusyTaskIds(new Set());
+    setEditingId(null);
+    setFilter("all");
+    setPriorityFilter("all");
+    setSearchQuery("");
+
+    if (updateUrl) {
+      router.push(nextArea === "workspace" ? "/?area=workspace" : "/");
+    }
+  }, [router]);
+
+  useEffect(() => {
+    transitionArea(initialArea, false);
+  }, [initialArea, transitionArea]);
+
+  useEffect(() => {
+    function handlePopState() {
+      const nextArea = new URLSearchParams(window.location.search).get("area") === "workspace"
+        ? "workspace"
+        : "personal";
+      transitionArea(nextArea, false);
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [transitionArea]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -272,21 +311,7 @@ export default function Home({
   }, [area, loadAttempt]);
 
   function selectArea(nextArea: Area) {
-    if (nextArea === area) return;
-    areaVersion.current += 1;
-    setArea(nextArea);
-    setTasks([]);
-    setActiveListId(null);
-    setTasksLoading(true);
-    setTaskLoadError("");
-    setTaskActionError("");
-    setAddingTask(false);
-    setBusyTaskIds(new Set());
-    setEditingId(null);
-    setFilter("all");
-    setPriorityFilter("all");
-    setSearchQuery("");
-    router.push(nextArea === "workspace" ? "/?area=workspace" : "/");
+    transitionArea(nextArea, true);
   }
 
   const visibleTasks = useMemo(() => {
@@ -472,7 +497,7 @@ export default function Home({
       activeArea={area}
       onSelectArea={selectArea}
     >
-          <div className="app-content-enter dashboard-stagger mx-auto mt-10 w-full max-w-[740px] sm:mt-[76px]">
+          <div className="app-content-enter dashboard-stagger mx-auto mt-6 w-full max-w-[740px] sm:mt-10">
             <div className="mb-8">
               <p className="mb-3 text-eyebrow font-bold tracking-[0.18em] text-interactive">BUGÜN</p>
               <h1 className="max-w-[600px] text-display font-semibold tracking-[-0.04em] text-main">
