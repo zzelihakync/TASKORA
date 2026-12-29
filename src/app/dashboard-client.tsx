@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { logAuthFailure } from "@/lib/supabase/auth-errors";
 import { DashboardFrame } from "./dashboard-frame";
 
 type Priority = "low" | "medium" | "high" | "urgent";
+type Area = "personal" | "workspace";
 
 type Task = {
   id: string;
@@ -107,10 +109,14 @@ const priorityStyles: Record<Priority, string> = {
 export default function Home({
   initialFirstName,
   initialLastName,
+  initialArea,
 }: {
   initialFirstName: string;
   initialLastName: string;
+  initialArea: Area;
 }) {
+  const router = useRouter();
+  const [area, setArea] = useState<Area>(initialArea);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [listId, setListId] = useState<string | null>(null);
   const [tasksLoading, setTasksLoading] = useState(true);
@@ -132,6 +138,19 @@ export default function Home({
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const sessionVersion = useRef(0);
+  const areaVersion = useRef(0);
+  const activeListId = useRef<string | null>(null);
+
+  function setActiveListId(nextListId: string | null) {
+    activeListId.current = nextListId;
+    setListId(nextListId);
+  }
+
+  function isCurrentOperation(operationSessionVersion: number, operationAreaVersion: number, operationListId: string) {
+    return operationSessionVersion === sessionVersion.current
+      && operationAreaVersion === areaVersion.current
+      && operationListId === activeListId.current;
+  }
 
   useEffect(() => {
     const supabase = createClient();
@@ -152,43 +171,44 @@ export default function Home({
         if (userError || !user || user.id !== expectedUserId) {
           if (userError) logAuthFailure("Oturum doğrulama", userError);
           setTasks([]);
-          setListId(null);
+          setActiveListId(null);
           setTaskLoadError("Oturumun doğrulanamadı. Lütfen yeniden giriş yap.");
           return;
         }
 
-        const { data: personalList, error: listError } = await supabase
+        let listQuery = supabase
           .from("task_lists")
           .select("id")
           .eq("owner_id", user.id)
-          .eq("is_personal", true)
-          .maybeSingle();
+          .eq("is_personal", area === "personal");
+        if (area === "workspace") listQuery = listQuery.eq("name", "Çalışma Alanı");
+        const { data: selectedList, error: listError } = await listQuery.maybeSingle();
         if (!active || version !== requestVersion) return;
         if (listError) throw listError;
-        if (!personalList) {
+        if (!selectedList) {
           setTasks([]);
-          setListId(null);
-          setTaskLoadError("Kişisel listen bulunamadı. Lütfen biraz sonra yeniden dene.");
+          setActiveListId(null);
+          setTaskLoadError(`${area === "personal" ? "Kişisel listen" : "Çalışma Alanı listen"} bulunamadı. Lütfen biraz sonra yeniden dene.`);
           return;
         }
 
         const { data: records, error: tasksError } = await supabase
           .from("tasks")
           .select(taskColumns)
-          .eq("list_id", personalList.id)
+          .eq("list_id", selectedList.id)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .returns<TaskRecord[]>();
         if (!active || version !== requestVersion) return;
         if (tasksError) throw tasksError;
 
-        setListId(personalList.id);
+        setActiveListId(selectedList.id);
         setTasks(sortTasks((records ?? []).map(toTask)));
       } catch (error) {
         if (!active || version !== requestVersion) return;
         logAuthFailure("Görevleri yükleme", error);
         setTasks([]);
-        setListId(null);
+        setActiveListId(null);
         setTaskLoadError("Görevlerini şu anda yükleyemiyoruz. Bağlantını kontrol edip tekrar dene.");
       } finally {
         if (active && version === requestVersion) setTasksLoading(false);
@@ -203,7 +223,7 @@ export default function Home({
         if (loadTimer) clearTimeout(loadTimer);
         loadTimer = null;
         setTasks([]);
-        setListId(null);
+        setActiveListId(null);
         setTasksLoading(false);
         setTaskLoadError("");
         setTaskActionError("");
@@ -229,7 +249,7 @@ export default function Home({
           currentUserId = session.user.id;
           if (loadTimer) clearTimeout(loadTimer);
           setTasks([]);
-          setListId(null);
+          setActiveListId(null);
           setTasksLoading(true);
           setLoadTimer(session.user.id);
         }
@@ -249,7 +269,25 @@ export default function Home({
       if (loadTimer) clearTimeout(loadTimer);
       subscription.unsubscribe();
     };
-  }, [loadAttempt]);
+  }, [area, loadAttempt]);
+
+  function selectArea(nextArea: Area) {
+    if (nextArea === area) return;
+    areaVersion.current += 1;
+    setArea(nextArea);
+    setTasks([]);
+    setActiveListId(null);
+    setTasksLoading(true);
+    setTaskLoadError("");
+    setTaskActionError("");
+    setAddingTask(false);
+    setBusyTaskIds(new Set());
+    setEditingId(null);
+    setFilter("all");
+    setPriorityFilter("all");
+    setSearchQuery("");
+    router.push(nextArea === "workspace" ? "/?area=workspace" : "/");
+  }
 
   const visibleTasks = useMemo(() => {
     const normalizedQuery = normalizeSearchText(searchQuery.trim());
@@ -290,23 +328,25 @@ export default function Home({
       return;
     }
     if (!listId) {
-      setTaskActionError("Kişisel listen hazır değil. Görev eklemeden önce görevlerini yeniden yükle.");
+      setTaskActionError(`${area === "personal" ? "Kişisel listen" : "Çalışma Alanı listen"} hazır değil. Görev eklemeden önce görevlerini yeniden yükle.`);
       return;
     }
 
-    const operationVersion = sessionVersion.current;
+    const operationSessionVersion = sessionVersion.current;
+    const operationAreaVersion = areaVersion.current;
+    const operationListId = listId;
     setAddingTask(true);
     setTaskActionError("");
     try {
       const supabase = createClient();
       const { data, error } = await supabase
         .from("tasks")
-        .insert({ list_id: listId, title, description: newDescription.trim() ? newDescription : null, completed: false, priority: newPriority })
+        .insert({ list_id: operationListId, title, description: newDescription.trim() ? newDescription : null, completed: false, priority: newPriority })
         .select(taskColumns)
         .single();
       if (error) throw error;
       if (!data) throw new Error("Görev kaydı yanıtı boş döndü.");
-      if (operationVersion !== sessionVersion.current) return;
+      if (!isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) return;
 
       setTasks((current) => sortTasks([...current, toTask(data as unknown as TaskRecord)]));
       setNewTask("");
@@ -314,20 +354,24 @@ export default function Home({
       setNewPriority("medium");
       setFilter("all");
     } catch (error) {
-      logAuthFailure("Görev ekleme", error);
-      if (operationVersion === sessionVersion.current) setTaskActionError("Görev eklenemedi. Lütfen tekrar dene.");
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) {
+        logAuthFailure("Görev ekleme", error);
+        setTaskActionError("Görev eklenemedi. Lütfen tekrar dene.");
+      }
     } finally {
-      if (operationVersion === sessionVersion.current) setAddingTask(false);
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) setAddingTask(false);
     }
   }
 
   async function updateTask(taskId: string, changes: TaskChanges): Promise<boolean> {
     if (!listId) {
-      setTaskActionError("Kişisel listen hazır değil. Görevlerini yeniden yükleyip tekrar dene.");
+      setTaskActionError(`${area === "personal" ? "Kişisel listen" : "Çalışma Alanı listen"} hazır değil. Görevlerini yeniden yükleyip tekrar dene.`);
       return false;
     }
 
-    const operationVersion = sessionVersion.current;
+    const operationSessionVersion = sessionVersion.current;
+    const operationAreaVersion = areaVersion.current;
+    const operationListId = listId;
     setTaskBusy(taskId, true);
     setTaskActionError("");
     try {
@@ -336,32 +380,36 @@ export default function Home({
         .from("tasks")
         .update(changes)
         .eq("id", taskId)
-        .eq("list_id", listId)
+        .eq("list_id", operationListId)
         .select(taskColumns)
         .single();
       if (error) throw error;
       if (!data) throw new Error("Görev güncelleme yanıtı boş döndü.");
-      if (operationVersion !== sessionVersion.current) return false;
+      if (!isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) return false;
 
       const updatedTask = toTask(data as unknown as TaskRecord);
       setTasks((current) => sortTasks(current.map((task) => task.id === taskId ? updatedTask : task)));
       return true;
     } catch (error) {
-      logAuthFailure("Görev güncelleme", error);
-      if (operationVersion === sessionVersion.current) setTaskActionError("Görev güncellenemedi. Lütfen tekrar dene.");
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) {
+        logAuthFailure("Görev güncelleme", error);
+        setTaskActionError("Görev güncellenemedi. Lütfen tekrar dene.");
+      }
       return false;
     } finally {
-      if (operationVersion === sessionVersion.current) setTaskBusy(taskId, false);
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) setTaskBusy(taskId, false);
     }
   }
 
   async function deleteTask(taskId: string) {
     if (!listId) {
-      setTaskActionError("Kişisel listen hazır değil. Görevlerini yeniden yükleyip tekrar dene.");
+      setTaskActionError(`${area === "personal" ? "Kişisel listen" : "Çalışma Alanı listen"} hazır değil. Görevlerini yeniden yükleyip tekrar dene.`);
       return;
     }
 
-    const operationVersion = sessionVersion.current;
+    const operationSessionVersion = sessionVersion.current;
+    const operationAreaVersion = areaVersion.current;
+    const operationListId = listId;
     setTaskBusy(taskId, true);
     setTaskActionError("");
     try {
@@ -370,18 +418,20 @@ export default function Home({
         .from("tasks")
         .delete()
         .eq("id", taskId)
-        .eq("list_id", listId)
+        .eq("list_id", operationListId)
         .select("id")
         .single();
       if (error) throw error;
       if (!data) throw new Error("Silinen görev doğrulanamadı.");
-      if (operationVersion !== sessionVersion.current) return;
+      if (!isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) return;
       setTasks((current) => current.filter((task) => task.id !== taskId));
     } catch (error) {
-      logAuthFailure("Görev silme", error);
-      if (operationVersion === sessionVersion.current) setTaskActionError("Görev silinemedi. Lütfen tekrar dene.");
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) {
+        logAuthFailure("Görev silme", error);
+        setTaskActionError("Görev silinemedi. Lütfen tekrar dene.");
+      }
     } finally {
-      if (operationVersion === sessionVersion.current) setTaskBusy(taskId, false);
+      if (isCurrentOperation(operationSessionVersion, operationAreaVersion, operationListId)) setTaskBusy(taskId, false);
     }
   }
 
@@ -419,7 +469,8 @@ export default function Home({
       firstName={firstName}
       lastName={lastName}
       taskCount={tasks.length}
-      onSelectPersonalList={() => setFilter("all")}
+      activeArea={area}
+      onSelectArea={selectArea}
     >
           <div className="app-content-enter dashboard-stagger mx-auto mt-10 w-full max-w-[740px] sm:mt-[76px]">
             <div className="mb-8">

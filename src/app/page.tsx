@@ -2,7 +2,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Dashboard from "./dashboard-client";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ area?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const initialArea = params.area === "workspace" ? "workspace" : "personal";
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
 
@@ -13,5 +19,5 @@ export default async function HomePage() {
   const initialFirstName = typeof firstName === "string" ? firstName.trim() : "";
   const initialLastName = typeof lastName === "string" ? lastName.trim() : "";
 
-  return <Dashboard initialFirstName={initialFirstName} initialLastName={initialLastName} />;
+  return <Dashboard key={initialArea} initialFirstName={initialFirstName} initialLastName={initialLastName} initialArea={initialArea} />;
 }

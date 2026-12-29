@@ -7,25 +7,32 @@ function metadataString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ area?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const activeArea = params.area === "workspace" ? "workspace" : "personal";
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
 
   if (error || !user) redirect("/login");
 
-  const { data: personalList } = await supabase
+  let listQuery = supabase
     .from("task_lists")
     .select("id")
     .eq("owner_id", user.id)
-    .eq("is_personal", true)
-    .maybeSingle();
+    .eq("is_personal", activeArea === "personal");
+  if (activeArea === "workspace") listQuery = listQuery.eq("name", "Çalışma Alanı");
+  const { data: selectedList } = await listQuery.maybeSingle();
   let taskCount = 0;
 
-  if (personalList) {
+  if (selectedList) {
     const { count } = await supabase
       .from("tasks")
       .select("id", { count: "exact", head: true })
-      .eq("list_id", personalList.id);
+      .eq("list_id", selectedList.id);
     taskCount = count ?? 0;
   }
 
@@ -33,7 +40,7 @@ export default async function ProfilePage() {
   const lastName = metadataString(user.user_metadata?.last_name).trim();
 
   return (
-    <DashboardFrame firstName={firstName} lastName={lastName} taskCount={taskCount}>
+    <DashboardFrame firstName={firstName} lastName={lastName} taskCount={taskCount} activeArea={activeArea}>
       <div className="app-content-enter mx-auto mt-10 w-full max-w-3xl">
         <ProfileSettings
           email={user.email ?? ""}

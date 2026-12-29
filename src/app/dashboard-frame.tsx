@@ -10,13 +10,15 @@ export function DashboardFrame({
   firstName,
   lastName,
   taskCount,
-  onSelectPersonalList,
+  activeArea = "personal",
+  onSelectArea,
   children,
 }: {
   firstName: string;
   lastName: string;
   taskCount: number;
-  onSelectPersonalList?: () => void;
+  activeArea?: "personal" | "workspace";
+  onSelectArea?: (area: "personal" | "workspace") => void;
   children: ReactNode;
 }) {
   const { toggleTheme } = useTheme();
@@ -36,19 +38,20 @@ export function DashboardFrame({
     return () => subscription.unsubscribe();
   }, []);
 
-  const personalList = onSelectPersonalList ? (
-    <button type="button" onClick={onSelectPersonalList} aria-current="page" className="theme-transition flex w-full items-center justify-center gap-3 rounded-control bg-secondary-surface px-3 py-3 text-left text-sm font-semibold text-interactive hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <ListIcon />
-      <span>Kişisel listem</span>
-      <span className="text-xs tabular-nums text-interactive">{taskCount}</span>
-    </button>
-  ) : (
-    <Link href="/" aria-current="page" className="theme-transition flex min-h-11 w-full items-center justify-center gap-3 rounded-control bg-secondary-surface px-3 py-3 text-sm font-semibold text-interactive hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-      <ListIcon />
-      <span>Kişisel listem</span>
-      <span className="text-xs tabular-nums text-interactive">{taskCount}</span>
-    </Link>
-  );
+  const renderAreaOption = (area: "personal" | "workspace", mobile = false) => {
+    const active = activeArea === area;
+    const label = area === "personal" ? "Kişisel Alan" : "Çalışma Alanı";
+    const href = area === "workspace" ? "/?area=workspace" : "/";
+    const className = `theme-transition flex w-full items-center gap-3 rounded-control px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${mobile ? "min-h-12 border border-border shadow-soft" : "min-h-11 py-3"} ${active ? "bg-secondary-surface text-interactive" : "text-secondary hover:bg-secondary-surface hover:text-main"}`;
+    const icon = area === "personal" ? <ListIcon /> : <WorkspaceIcon />;
+    const content = <>{icon}<span className="flex-1 text-left">{label}</span>{active && <span className="text-xs tabular-nums">{taskCount}</span>}</>;
+
+    return onSelectArea ? (
+      <button key={area} type="button" onClick={() => onSelectArea(area)} aria-current={active ? "page" : undefined} className={className}>{content}</button>
+    ) : (
+      <Link key={area} href={area === activeArea ? (area === "workspace" ? "/?area=workspace" : "/") : href} aria-current={active ? "page" : undefined} className={className}>{content}</Link>
+    );
+  };
 
   return (
     <main className="app-page min-h-screen bg-background text-main">
@@ -64,18 +67,14 @@ export function DashboardFrame({
           </a>
 
           <nav aria-label="Ana gezinme" className="mt-12 w-full">
-            <p className="mb-3 px-3 text-center text-[10px] font-bold tracking-[0.16em] text-secondary">ÇALIŞMA ALANIM</p>
-            {personalList}
+            <p className="mb-3 px-3 text-center text-[10px] font-bold tracking-[0.16em] text-secondary">ALANLARIM</p>
+            <div className="space-y-2">
+              {renderAreaOption("personal")}
+              {renderAreaOption("workspace")}
+            </div>
           </nav>
 
           <div className="mt-auto flex w-full flex-col items-center gap-5">
-            <Link href="/profile" aria-label="Profil ve hesap ayarları" className="theme-transition flex w-fit max-w-full items-center gap-3 rounded-control border border-border bg-surface p-3 shadow-soft hover:border-primary/30 hover:bg-secondary-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary-surface text-interactive">
-                <ProfileIcon />
-              </span>
-              <span className="min-w-0 truncate text-left text-xs font-semibold text-main">{[name, surname].filter(Boolean).join(" ")}</span>
-            </Link>
-
             <div className="taskora-card w-fit max-w-full rounded-card border border-border bg-secondary-surface p-4">
               <div className="mx-auto mb-3 grid size-8 place-items-center rounded-full bg-surface text-interactive shadow-sm">
                 <svg viewBox="0 0 24 24" fill="none" className="size-4" aria-hidden="true">
@@ -86,9 +85,7 @@ export function DashboardFrame({
               <p className="text-center text-sm font-semibold">Küçük adımlar yeter.</p>
               <p className="mt-1 text-center text-xs leading-5 text-secondary">Aklındaki işleri yaz, sırayla ilerle.</p>
             </div>
-            <div className="flex w-full justify-center">
-              <LogoutButton />
-            </div>
+            <AccountMenu name={[name, surname].filter(Boolean).join(" ")} />
           </div>
         </aside>
 
@@ -101,37 +98,75 @@ export function DashboardFrame({
             <div className="flex items-center gap-2">
               <div className="theme-transition glass-surface flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium text-secondary shadow-soft">
                 <span className="size-2 rounded-full bg-primary" />
-                <span className="hidden sm:inline">Kişisel alan</span>
-                <span className="sm:hidden">Kişisel</span>
+                <span className="hidden sm:inline">{activeArea === "personal" ? "Kişisel Alan" : "Çalışma Alanı"}</span>
+                <span className="sm:hidden">{activeArea === "personal" ? "Kişisel" : "Çalışma"}</span>
               </div>
-              <div className="md:hidden">
-                <Link href="/profile" aria-label="Profil ve hesap ayarları" title="Profil ve hesap ayarları" className="theme-transition grid size-11 place-items-center rounded-control border border-border bg-surface text-secondary shadow-soft hover:text-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                  <ProfileIcon />
-                </Link>
-              </div>
-              <div className="md:hidden"><LogoutButton /></div>
+              <div className="md:hidden"><AccountMenu compact name={[name, surname].filter(Boolean).join(" ")} area={activeArea} /></div>
             </div>
           </header>
 
-          <nav aria-label="Mobil gezinme" className="mx-auto mt-4 w-full max-w-[860px] md:hidden">
-            {onSelectPersonalList ? (
-              <button type="button" onClick={onSelectPersonalList} aria-current="page" className="theme-transition glass-surface flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 text-sm font-semibold text-interactive shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                <ListIcon />
-                <span className="flex-1 text-left">Kişisel listem</span>
-                <span className="tabular-nums">{taskCount}</span>
-              </button>
-            ) : (
-              <Link href="/" aria-current="page" className="theme-transition glass-surface flex min-h-12 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 text-sm font-semibold text-interactive shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                <ListIcon />
-                <span className="flex-1 text-left">Kişisel listem</span>
-                <span className="tabular-nums">{taskCount}</span>
-              </Link>
-            )}
+          <nav aria-label="Alan seçimi" className="mx-auto mt-4 w-full max-w-[860px] md:hidden">
+            <p className="mb-3 px-3 text-center text-[10px] font-bold tracking-[0.16em] text-secondary">ALANLARIM</p>
+            <div className="grid grid-cols-2 gap-2">
+              {renderAreaOption("personal", true)}
+              {renderAreaOption("workspace", true)}
+            </div>
           </nav>
           {children}
         </section>
       </div>
     </main>
+  );
+}
+
+function AccountMenu({ name, compact = false, area = "personal" }: { name: string; compact?: boolean; area?: "personal" | "workspace" }) {
+  const [open, setOpen] = useState(false);
+  const menuId = compact ? "mobile-account-menu" : "sidebar-account-menu";
+
+  return (
+    <div className={`relative ${compact ? "" : "flex w-full justify-center"}`}>
+      <button
+        type="button"
+        aria-label="Kişisel Hesap"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((current) => !current)}
+        className={compact
+          ? "theme-transition grid size-11 place-items-center rounded-control border border-border bg-surface text-secondary shadow-soft hover:text-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          : "theme-transition flex w-fit max-w-full items-center gap-3 rounded-control border border-border bg-surface p-3 shadow-soft hover:border-primary/30 hover:bg-secondary-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+      >
+        <span className={`${compact ? "" : "grid size-10 shrink-0 place-items-center rounded-full bg-secondary-surface text-interactive"}`}>
+          <ProfileIcon />
+        </span>
+        {!compact && <span className="min-w-0 truncate text-left text-xs font-semibold text-main">{name || "Kişisel Hesap"}</span>}
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          aria-label="Kişisel Hesap menüsü"
+          className={`theme-transition absolute z-40 w-60 rounded-card border border-border bg-surface p-2 shadow-soft ${compact ? "right-0 top-full mt-2" : "bottom-[calc(100%+0.75rem)] left-1/2 -translate-x-1/2"}`}
+        >
+          <Link
+            href={area === "workspace" ? "/profile?area=workspace" : "/profile"}
+            onClick={() => setOpen(false)}
+            className="theme-transition flex min-h-10 items-center gap-3 rounded-control px-3 text-sm font-medium text-secondary hover:bg-secondary-surface hover:text-interactive focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <ProfileIcon />
+            <span>Profil ve hesap ayarları</span>
+          </Link>
+          <div className="my-2 border-t border-border" />
+          <LogoutButton menuItem />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WorkspaceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M4.75 8.25h14.5v10.5H4.75zM8 8.25V5.5h8v2.75M8 12h8m-8 3h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

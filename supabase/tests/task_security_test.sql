@@ -2,17 +2,15 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(76);
+select plan(87);
 
 -- Fixed fixtures are rolled back at the end of this test file.
--- Creating users as Supabase's Auth role verifies the auth.users trigger path.
-set local role supabase_auth_admin;
+-- Auth fixture users are inserted as postgres; the auth.users INSERT trigger still runs.
 insert into auth.users (id, email)
 values
   ('a1111111-1111-4111-8111-111111111111', 'taskora-a@test.invalid'),
   ('b2222222-2222-4222-8222-222222222222', 'taskora-b@test.invalid')
 on conflict (id) do nothing;
-reset role;
 
 select is(
   (select count(*) from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' and is_personal),
@@ -24,6 +22,16 @@ select is(
   1::bigint,
   'signup trigger creates exactly one personal list for user B'
 );
+select is(
+  (select count(*) from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' and not is_personal),
+  1::bigint,
+  'signup trigger creates exactly one workspace list for user A'
+);
+select is(
+  (select count(*) from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and not is_personal),
+  1::bigint,
+  'signup trigger creates exactly one workspace list for user B'
+);
 
 -- Simulate a user who existed before this migration and therefore lacks a list.
 delete from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222';
@@ -32,28 +40,51 @@ insert into public.task_lists (owner_id, is_personal)
 select id, true
 from auth.users
 on conflict (owner_id) where is_personal do nothing;
+insert into public.task_lists (owner_id, is_personal, name)
+select id, false, 'Çalışma Alanı'
+from auth.users
+on conflict (owner_id, name) where (not is_personal) do nothing;
 
 select is(
   (select count(*) from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and is_personal),
   1::bigint,
   'backfill creates one list for a pre-existing user'
 );
+select is(
+  (select count(*) from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and not is_personal),
+  1::bigint,
+  'backfill creates one workspace list for a pre-existing user'
+);
 
 insert into public.task_lists (owner_id, is_personal)
 select id, true
 from auth.users
 on conflict (owner_id) where is_personal do nothing;
+insert into public.task_lists (owner_id, is_personal, name)
+select id, false, 'Çalışma Alanı'
+from auth.users
+on conflict (owner_id, name) where (not is_personal) do nothing;
 
 select is(
   (select count(*) from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and is_personal),
   1::bigint,
   're-running the backfill does not create a duplicate list'
 );
+select is(
+  (select count(*) from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and not is_personal),
+  1::bigint,
+  're-running the backfill does not create a duplicate workspace list'
+);
 
 select is(
   (select indisunique from pg_index where indexrelid = 'public.task_lists_one_personal_per_owner_idx'::regclass),
   true,
   'a unique partial index enforces one personal list per user'
+);
+select is(
+  (select indisunique from pg_index where indexrelid = 'public.task_lists_unique_workspace_name_per_owner_idx'::regclass),
+  true,
+  'a unique partial index enforces one workspace list per user'
 );
 select ok(
   pg_get_functiondef('public.create_personal_task_list_for_new_user()'::regprocedure) ilike '%on conflict%do nothing%',
@@ -90,9 +121,17 @@ from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' a
 insert into public.tasks (id, list_id, title, created_at, updated_at)
 select 'f6666666-6666-4666-8666-666666666666', id, 'B task', '2000-01-01 UTC', '2000-01-01 UTC'
 from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and is_personal;
+insert into public.tasks (id, list_id, title, created_at, updated_at)
+select 'a7777777-7777-4777-8777-777777777777', id, 'A workspace task', '2000-01-01 UTC', '2000-01-01 UTC'
+from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' and not is_personal;
+insert into public.tasks (id, list_id, title, created_at, updated_at)
+select 'b8888888-8888-4888-8888-888888888888', id, 'B workspace task', '2000-01-01 UTC', '2000-01-01 UTC'
+from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and not is_personal;
 
 select set_config('taskora.test.list_a', (select id::text from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' and is_personal), true);
 select set_config('taskora.test.list_b', (select id::text from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and is_personal), true);
+select set_config('taskora.test.list_a_workspace', (select id::text from public.task_lists where owner_id = 'a1111111-1111-4111-8111-111111111111' and not is_personal), true);
+select set_config('taskora.test.list_b_workspace', (select id::text from public.task_lists where owner_id = 'b2222222-2222-4222-8222-222222222222' and not is_personal), true);
 select set_config('taskora.test.task_a_protected', 'c3333333-3333-4333-8333-333333333333', true);
 select set_config('taskora.test.task_a_editable', 'd4444444-4444-4444-8444-444444444444', true);
 select set_config('taskora.test.task_a_removable', 'e5555555-5555-4555-8555-555555555555', true);
@@ -159,7 +198,23 @@ select is(
   0::bigint,
   'user A cannot read user B task list'
 );
-select is((select count(*) from public.tasks), 3::bigint, 'user A sees only their own three tasks');
+select is(
+  (select count(*) from public.task_lists where id = current_setting('taskora.test.list_b_workspace')::uuid),
+  0::bigint,
+  'user A cannot read user B workspace list'
+);
+select is(
+  (select count(*) from public.tasks where id = current_setting('taskora.test.task_b')::uuid),
+  0::bigint,
+  'user A cannot read user B personal task'
+);
+select is(
+  (select count(*) from public.tasks where id = 'b8888888-8888-4888-8888-888888888888'),
+  0::bigint,
+  'user A cannot read user B workspace task'
+);
+select is((select count(*) from public.tasks where list_id = current_setting('taskora.test.list_a')::uuid), 3::bigint, 'user A has three tasks in their personal list');
+select is((select count(*) from public.tasks where list_id = current_setting('taskora.test.list_a_workspace')::uuid), 1::bigint, 'user A workspace task is stored in the workspace list');
 select results_eq(
   $$insert into public.tasks (list_id, title, description) values (current_setting('taskora.test.list_a')::uuid, 'No description', null) returning description is null$$,
   array[true]::boolean[],
@@ -317,7 +372,9 @@ select results_eq(
 set local request.jwt.claim.sub = 'b2222222-2222-4222-8222-222222222222';
 
 select is((select count(*) from public.task_lists where is_personal), 1::bigint, 'user B sees only their personal list');
-select is((select count(*) from public.tasks), 1::bigint, 'user B cannot read user A tasks');
+select is((select count(*) from public.tasks where list_id = current_setting('taskora.test.list_b')::uuid), 1::bigint, 'user B has one task in their personal list');
+select is((select count(*) from public.tasks where list_id = current_setting('taskora.test.list_b_workspace')::uuid), 1::bigint, 'user B workspace task is stored in the workspace list');
+select is((select count(*) from public.tasks where id = 'a7777777-7777-4777-8777-777777777777'), 0::bigint, 'user B cannot read user A workspace task');
 select is_empty(
   $$update public.tasks set title = 'unauthorized edit' where id = current_setting('taskora.test.task_a_protected')::uuid returning id$$,
   'user B cannot update user A task'

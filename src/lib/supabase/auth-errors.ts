@@ -1,7 +1,19 @@
 import type { AuthError } from "@supabase/supabase-js";
 
 export function logAuthFailure(operation: string, error: unknown): void {
-  console.error(`[TASKORA Auth] ${operation} başarısız oldu.`, error);
+  if (process.env.NODE_ENV !== "development") return;
+
+  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
+    const authError = error as { status?: unknown; code?: unknown; message: string };
+    console.error(`[TASKORA Auth] ${operation} başarısız oldu.`, {
+      status: typeof authError.status === "number" ? authError.status : null,
+      code: typeof authError.code === "string" ? authError.code : null,
+      message: authError.message,
+    });
+    return;
+  }
+
+  console.error(`[TASKORA Auth] ${operation} beklenmeyen bir hata oluştu.`);
 }
 
 export function getAuthErrorMessage(error: AuthError): string {
